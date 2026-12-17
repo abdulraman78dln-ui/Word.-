@@ -1,0 +1,66 @@
+name: Extract Idrishis Word ZIP
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Extract ZIP
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          zip_file = Path("idrishis-word-netlify-fix1.zip")
+
+          if not zip_file.exists():
+              raise FileNotFoundError("ZIP file not found!")
+
+          with zipfile.ZipFile(zip_file) as z:
+              files = [n for n in z.namelist() if not n.endswith("/")]
+
+              roots = {n.split("/")[0] for n in files}
+              flatten = (
+                  len(roots) == 1
+                  and all("/" in n for n in files)
+              )
+
+              for name in files:
+                  parts = Path(name).parts
+
+                  if flatten:
+                      parts = parts[1:]
+
+                  if not parts:
+                      continue
+
+                  if ".." in parts:
+                      raise ValueError("Unsafe ZIP path")
+
+                  target = Path(*parts)
+
+                  if target.is_absolute():
+                      raise ValueError("Unsafe absolute path")
+
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  target.write_bytes(z.read(name))
+
+          print("Extraction completed successfully!")
+          PY
+
+      - name: Commit Extracted Files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Extract updated Idrishis Word project" || echo "No changes"
+          git push
